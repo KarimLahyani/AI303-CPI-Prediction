@@ -11,7 +11,7 @@ pip install torch pandas numpy matplotlib
 python CNN/cnn.py
 ```
 
-The script prints the mean and standard deviation of the five individual CNNs' test MAEs, plus the MAEs of two simple baselines. It saves `CNN/test_predictions.png`, which plots the average prediction across the five CNNs.
+The script reports test MAE and a 95% confidence interval for each row below. It saves `CNN/test_predictions.png`, which plots the ensemble prediction.
 
 ## Model
 
@@ -44,16 +44,16 @@ The test evaluates successive one-month forecasts with fixed fitted weights. Eac
 
 ## Results (2025-01 to 2026-10, 22 months)
 
-| Model | MAE (pp) |
-|---|---|
-| CNN, mean ± std of individual MAEs over 5 seeds | 1.07 ± 0.07 |
-| CNN ensemble, MAE of the average prediction | 1.03 |
-| Naive (last month) | 1.24 |
-| Mean of last 2 months | 1.17 |
+| Model | MAE (pp) | 95% CI for MAE (pp) |
+|---|---:|---:|
+| CNN, mean ± std across 5 seeds | 1.07 ± 0.07 | [0.65, 1.53] |
+| CNN ensemble (average prediction) | 1.03 | [0.61, 1.50] |
+| Naive (last month) | 1.24 | [0.75, 1.75] |
+| Mean of last 2 months | 1.17 | [0.81, 1.55] |
 
-MAE is measured in percentage points (pp). The ensemble row evaluates the prediction plotted below: average the five predictions for each month, then compute MAE. Averaging predictions and averaging individual MAEs are different operations. The script prints the individual-MAE summary; the ensemble score was computed from the same run as `np.abs(preds.mean(axis=0) - y[test]).mean()`.
+MAE is measured in percentage points (pp). The first row reports the mean and standard deviation of the five individual MAEs on the same 22 test months. For the ensemble row, the script averages the five predictions for each month and then scores the resulting series. That is the prediction plotted below.
 
-The ± value is the standard deviation across five seeds on the same 22 test months. It measures initialization variability, not uncertainty about future performance. The CNN has lower observed test MAE than these two baselines, but this single short test period does not establish reliable superiority; no statistical significance analysis is reported.
+The approximate 95% intervals use the 2.5th and 97.5th percentiles of 10,000 bootstrap MAEs. Each resample uses blocks of three consecutive test months, wrapping around the end of the test window. The first row averages the five seeds' absolute errors within each month before resampling. The intervals describe variability across test months with the fitted models held fixed. Their interpretation is limited by the 22-month test window.
 
 As described in the [main README](../README.md#sources-and-method), the dataset uses retrospectively recalculated TÜİK history downloaded in 2026. These results are a retrospective evaluation on that dataset. The experiment does not verify that every historical input matches the data available at the original forecast date.
 

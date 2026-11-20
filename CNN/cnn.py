@@ -58,20 +58,72 @@ def train_and_predict(seed, epochs=300):
     return best_pred
 
 
+def regression_scores(actual, predictions):
+    predictions = np.asarray(predictions, dtype=np.float64)
+    errors = predictions - actual
+    mae = np.abs(errors).mean(axis=-1)
+    mse = np.square(errors).mean(axis=-1)
+
+    actual_centered = actual - actual.mean()
+    predictions_centered = predictions - predictions.mean(axis=-1, keepdims=True)
+    cross_product = (predictions_centered * actual_centered).sum(axis=-1)
+    sum_of_squares_product = (np.square(actual_centered).sum()
+                              * np.square(predictions_centered).sum(axis=-1))
+    variable_series = (np.ptp(actual) > 0) & (np.ptp(predictions, axis=-1) > 0)
+    pearson_r2 = np.divide(np.square(cross_product), sum_of_squares_product,
+                           out=np.full_like(mse, np.nan), where=variable_series)
+    return mae, mse, pearson_r2
+
+
+def mae_confidence_intervals(monthly_absolute_errors):
+    """Approximate 95% MAE intervals using the same circular blocks for each model."""
+    n_months = monthly_absolute_errors.shape[-1]
+    block_length = 3
+    n_blocks = (n_months + block_length - 1) // block_length
+    n_resamples = 10_000
+    rng = np.random.default_rng(0)
+    starts = rng.integers(0, n_months, size=(n_resamples, n_blocks, 1))
+    blocks = (starts + np.arange(block_length)) % n_months
+    indices = blocks.reshape(n_resamples, -1)[:, :n_months]
+    bootstrap_mae = monthly_absolute_errors[:, indices].mean(axis=-1)
+    return np.quantile(bootstrap_mae, [0.025, 0.975], axis=-1).T
+
+
 preds = np.array([train_and_predict(seed) for seed in range(5)])
-cnn_mae = np.abs(preds - y[test]).mean(axis=1)
+y_test = y[test]
+ensemble = preds.mean(axis=0)
 last_month = X[test, 0, 0, 1]
 mean_2_months = X[test, 0, 0, :].mean(axis=1)
 
+cnn_mae, cnn_mse, cnn_pearson_r2 = regression_scores(y_test, preds)
+ensemble_mae, ensemble_mse, ensemble_pearson_r2 = regression_scores(y_test, ensemble)
+last_mae, last_mse, last_pearson_r2 = regression_scores(y_test, last_month)
+mean_mae, mean_mse, mean_pearson_r2 = regression_scores(y_test, mean_2_months)
+
+monthly_absolute_errors = np.stack([
+    np.abs(preds - y_test).mean(axis=0),
+    np.abs(ensemble - y_test),
+    np.abs(last_month - y_test),
+    np.abs(mean_2_months - y_test),
+])
+cnn_ci, ensemble_ci, last_ci, mean_ci = mae_confidence_intervals(monthly_absolute_errors)
+
 print(f"Test months (2025-2026): {test.sum()}")
-print(f"CNN MAE: {cnn_mae.mean():.2f} ± {cnn_mae.std():.2f} (5 seeds)")
-print(f"Naive (last month) MAE: {np.abs(last_month - y[test]).mean():.2f}")
-print(f"Mean of last 2 months MAE: {np.abs(mean_2_months - y[test]).mean():.2f}")
+print(f"CNN MAE: {cnn_mae.mean():.2f} ± {cnn_mae.std():.2f}, "
+      f"MSE: {cnn_mse.mean():.3f} ± {cnn_mse.std():.3f}, "
+      f"Pearson r²: {cnn_pearson_r2.mean():.5f} ± {cnn_pearson_r2.std():.5f} (5 seeds), "
+      f"95% MAE CI: [{cnn_ci[0]:.2f}, {cnn_ci[1]:.2f}] pp")
+print(f"CNN ensemble MAE: {ensemble_mae:.2f}, MSE: {ensemble_mse:.3f}, "
+      f"Pearson r²: {ensemble_pearson_r2:.5f}, 95% MAE CI: [{ensemble_ci[0]:.2f}, {ensemble_ci[1]:.2f}] pp")
+print(f"Naive (last month) MAE: {last_mae:.2f}, MSE: {last_mse:.3f}, "
+      f"Pearson r²: {last_pearson_r2:.5f}, 95% MAE CI: [{last_ci[0]:.2f}, {last_ci[1]:.2f}] pp")
+print(f"Mean of last 2 months MAE: {mean_mae:.2f}, MSE: {mean_mse:.3f}, "
+      f"Pearson r²: {mean_pearson_r2:.5f}, 95% MAE CI: [{mean_ci[0]:.2f}, {mean_ci[1]:.2f}] pp")
 
 months = df["month"][test]
 plt.figure(figsize=(9, 4))
-plt.plot(months, y[test], color="#0b0b0b", marker="o", linewidth=2, label="Actual")
-plt.plot(months, preds.mean(axis=0), color="#2a78d6", marker="o", linewidth=2, label="CNN (mean of 5 seeds)")
+plt.plot(months, y_test, color="#0b0b0b", marker="o", linewidth=2, label="Actual")
+plt.plot(months, ensemble, color="#2a78d6", marker="o", linewidth=2, label="CNN (mean of 5 seeds)")
 plt.plot(months, last_month, color="#eb6834", linestyle="--", linewidth=2, label="Naive (last month)")
 plt.title("Test period: actual vs predicted monthly CPI change")
 plt.ylabel("Monthly CPI change (%)")
