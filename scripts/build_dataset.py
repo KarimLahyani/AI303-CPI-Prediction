@@ -1,4 +1,4 @@
-"""Build the monthly panel and the 2-previous-months dataset.
+"""Build the monthly panel and the 2/3/4-previous-months datasets.
 
 Inputs
   data/raw/tuik/cpi_by_expenditure_groups_2025base.xls  (TÜİK, sheet 'Düzey 2': CPI + 13 COICOP-2018 groups, 2005-01 onward)
@@ -7,6 +7,8 @@ Outputs
   data/monthly_panel.csv  one row per month: TÜİK index levels, % changes, web % changes
   data/dataset.csv        one row per target month: target_tuik_cpi_change = headline CPI % change that month,
                           inputs = every % change one and two months before
+  data/dataset_3m.csv     same, inputs = every % change 1..3 months before
+  data/dataset_4m.csv     same, inputs = every % change 1..4 months before
 
 All "change" values are % change vs the previous month (1.84 = +1.84 %).
 Usage: python scripts/build_dataset.py
@@ -17,7 +19,8 @@ import pandas as pd
 RAW = "data/raw/tuik/cpi_by_expenditure_groups_2025base.xls"
 WEB = "data/web_monthly.csv"
 MIN_STORES = 3          # web month built from fewer stores -> NaN (too noisy)
-MONTHS_BEFORE = (1, 2)  # professor's spec: predict a month from the two months before it
+# window length -> output file; 2 = professor's spec (predict a month from the two months before it)
+WINDOWS = {2: "data/dataset.csv", 3: "data/dataset_3m.csv", 4: "data/dataset_4m.csv"}
 MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July",
              "August", "September", "October", "November", "December"]
 # COICOP-2018 main group codes (same codes as the repo's category folders); "0" = headline CPI
@@ -56,18 +59,24 @@ def main():
     panel.round(4).to_csv("data/monthly_panel.csv")
 
     inputs = [c for c in panel.columns if c.endswith("_change")]
-    ds = pd.DataFrame({"target_tuik_cpi_change": panel["tuik_cpi_change"]})
-    for col in inputs:                       # each variable's two previous months side by side
-        for k in MONTHS_BEFORE:
-            ds[f"{col}_{k}m_before"] = panel[col].shift(k)
-    ds = ds.dropna(subset=["target_tuik_cpi_change", "tuik_cpi_change_1m_before",
-                           "tuik_cpi_change_2m_before"])
-    ds = ds.dropna(axis=1, how="all")        # web categories with no month >= MIN_STORES
-    ds.index.name = "month"
-    ds.round(4).to_csv("data/dataset.csv")
-    print(f"panel {panel.index.min()}..{panel.index.max()} ({len(panel)} months); "
-          f"dataset {len(ds)} rows x {ds.shape[1] - 1} inputs")
+    print(f"panel {panel.index.min()}..{panel.index.max()} ({len(panel)} months)")
+    for n, path in WINDOWS.items():
+        ds = build_window(panel, inputs, n)
+        ds.round(4).to_csv(path)
+        print(f"{path}: {len(ds)} rows ({ds.index.min()}..{ds.index.max()}) x {ds.shape[1] - 1} inputs")
 
+
+def build_window(panel, inputs, n):
+    months_before = range(1, n + 1)
+    ds = pd.DataFrame({"target_tuik_cpi_change": panel["tuik_cpi_change"]})
+    for col in inputs:                       # each variable's n previous months side by side
+        for k in months_before:
+            ds[f"{col}_{k}m_before"] = panel[col].shift(k)
+    ds = ds.dropna(subset=["target_tuik_cpi_change"] +
+                   [f"tuik_cpi_change_{k}m_before" for k in months_before])
+    ds = ds.dropna(axis=1, how="all")        # web columns with no month >= MIN_STORES
+    ds.index.name = "month"
+    return ds
 
 if __name__ == "__main__":
     main()

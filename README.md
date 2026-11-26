@@ -9,6 +9,8 @@ This repo covers the **data part**: ready-to-use CSVs and the scripts that rebui
 | File | What it is |
 |---|---|
 | `data/dataset.csv` | **Use this for modelling.** One row per month being predicted (2005-04 … 2026-10, 259 rows). |
+| `data/dataset_3m.csv` | Same as `dataset.csv` but inputs from the **3** previous months (`_1m_before` … `_3m_before`). 2005-05 … 2026-10, 258 rows. |
+| `data/dataset_4m.csv` | Same, inputs from the **4** previous months (`_1m_before` … `_4m_before`). 2005-06 … 2026-10, 257 rows. |
 | `data/monthly_panel.csv` | One row per calendar month (2005-01 … 2026-10), nothing shifted. Use it if you want a different window length. |
 | `data/web_monthly.csv` | Web price change per category and month. |
 | `data/web_store_monthly.csv` | Same, per store (before taking the median across stores). |
@@ -27,7 +29,7 @@ This repo covers the **data part**: ready-to-use CSVs and the scripts that rebui
 | `01` … `13` | Main expenditure group (table below) |
 | `_index` | Price level, base 2025 = 100 (2025 average = 100) |
 | `_change` | % change vs the previous month |
-| `_1m_before`, `_2m_before` | Value from 1 or 2 months before the row's month |
+| `_1m_before` … `_4m_before` | Value from 1, 2, 3 or 4 months before the row's month (`dataset.csv` has 1–2, `dataset_3m.csv` 1–3, `dataset_4m.csv` 1–4) |
 | `target_tuik_cpi_change` | What we predict: headline CPI % change in the row's month |
 
 Example: in the row `2026-10`, `tuik_01_change_2m_before` = TÜİK food price change in August 2026.
@@ -45,7 +47,7 @@ Example: in the row `2026-10`, `tuik_01_change_2m_before` = TÜİK food price ch
 | 07 | Transport | | |
 
 **Column order.** `dataset.csv`: `month`, `target_tuik_cpi_change`, then each input with its two months side by side (`…_1m_before`, `…_2m_before`) in the order TÜİK CPI → TÜİK 01→13 → web groups. `monthly_panel.csv`: `month`, then `_index` and `_change` pairs (TÜİK CPI, 01→13), then web groups.
-For an LSTM with 2 time steps: take the `_2m_before` columns as step 1 and the `_1m_before` columns as step 2. They come in the same order, except that `web_08` and `web_11` only have a `_1m_before` column (their only valid month is Sep 2026), so drop those two, or all web columns, first.
+For an LSTM with 2 time steps: take the `_2m_before` columns as step 1 and the `_1m_before` columns as step 2. They come in the same order, except that `web_08` and `web_11` only have a `_1m_before` column (their only valid month is Sep 2026), so drop those two, or all web columns, first. The 3- and 4-month files work the same way (`_3m_before`/`_4m_before` = earliest step), with the same `web_08`/`web_11` caveat.
 
 **Web files.** `web_monthly.csv`: `month`, `category` (repo folder name), `change` (median across stores), `stores_used` (how many stores contributed; < 3 = unreliable), `chained_index` (changes multiplied up from 100, for plotting only). `web_store_monthly.csv`: `month`, `category`, `store`, `change` for a single store.
 
@@ -75,7 +77,7 @@ For an LSTM with 2 time steps: take the `_2m_before` columns as step 1 and the `
 pip install -r requirements.txt
 # 1) web indices (needs the InflationResearchStudy ZIP from GitHub: Code → Download ZIP)
 python scripts/build_web_index.py path/to/InflationResearchStudy-master.zip
-# 2) panel + dataset (inputs from the 2 previous months)
+# 2) panel + datasets (inputs from the 2, 3 and 4 previous months)
 python scripts/build_dataset.py
 # 3) optional check vs TÜİK published rates
 python scripts/check_against_tuik.py
