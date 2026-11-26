@@ -50,7 +50,7 @@ class LSTM(nn.Module):
         return self.fc(h[-1]).squeeze(1)
 
 
-def train_model(X_t, train_mask, epochs=300):
+def train_model(X_t, train_mask, y_t=y_t, epochs=300):
     torch.manual_seed(42)
     model = LSTM(n_channels=X_t.shape[2])
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
@@ -63,7 +63,7 @@ def train_model(X_t, train_mask, epochs=300):
     return model
 
 
-def mae(pred, mask):
+def mae(pred, mask, y=y):
     return np.abs(pred - y[mask]).mean()
 
 
@@ -73,13 +73,14 @@ print(f"Test months (2025-2026): {test.sum()}")
 print(f"Naive (last month) MAE: {np.abs(last_month - y[test]).mean():.4f}")
 print(f"Mean of last 2 months MAE: {np.abs(mean_2_months - y[test]).mean():.4f}")
 
-def run(name, include_web, train_mask):
+def run(name, include_web, train_mask, verbose=True):
     X_t = build_inputs(include_web, train_mask)
     model = train_model(X_t, train_mask)
     with torch.no_grad():
         pred_val = model(X_t[val]).numpy()
         pred_test = model(X_t[test]).numpy()
-    print(f"LSTM [{name}] val MAE: {mae(pred_val, val):.4f}, test MAE: {mae(pred_test, test):.4f}")
+    if verbose:
+        print(f"LSTM [{name}] val MAE: {mae(pred_val, val):.4f}, test MAE: {mae(pred_test, test):.4f}")
     return pred_test
 
 
@@ -87,8 +88,33 @@ main_preds = {}
 main_preds["tuik_only"] = run("tuik_only", False, train_no_2022)  # main result: 2022's extreme values are in TÜİK, not web
 main_preds["tuik_web"] = run("tuik_web", True, train)  # web has no 2022 data at all, so always trained inclusive
 
-print("\ntuik_only, 2022 included in training, for reference:")
-run("tuik_only", False, train)
+# print("\ntuik_only, 2022 included in training, for reference:")
+run("tuik_only", False, train, verbose=False)
+
+# --- extra: predict from 1, 2, 3 and 4 months before (data/dataset_4m.csv), TÜİK only ---
+df4 = pd.read_csv("data/dataset_4m.csv")
+steps_4m = [[f"tuik_{s}_change_{k}m_before" for s in series] for k in range(4, 0, -1)]  # earliest (4m) step first
+assert not df4[[c for cols in steps_4m for c in cols]].isna().any().any(), "missing TÜİK values (4m)"
+
+y4 = df4["target_tuik_cpi_change"].to_numpy()
+y4_t = torch.tensor(y4, dtype=torch.float32)
+year4 = df4["month"].str[:4].astype(int).to_numpy()
+train4_no_2022 = (year4 <= 2022) & (year4 != 2022)
+val4 = (year4 >= 2023) & (year4 <= 2024)
+test4 = year4 >= 2025
+assert (df4["month"][test4].to_numpy() == df["month"][test].to_numpy()).all(), "test months don't line up between dataset.csv and dataset_4m.csv"
+
+X4 = np.stack([df4[cols].to_numpy() for cols in steps_4m], axis=1)  # (rows, 4 steps, 14 channels)
+mean4, std4 = X4[train4_no_2022].mean(axis=0), X4[train4_no_2022].std(axis=0)
+std4[std4 == 0] = 1.0
+X4_t = torch.tensor((X4 - mean4) / std4, dtype=torch.float32)
+
+model_4m = train_model(X4_t, train4_no_2022, y_t=y4_t)
+with torch.no_grad():
+    pred_val_4m = model_4m(X4_t[val4]).numpy()
+    pred_test_4m = model_4m(X4_t[test4]).numpy()
+# print(f"\nLSTM [tuik_only_4m] "
+#       f"val MAE: {mae(pred_val_4m, val4, y4):.4f}, test MAE: {mae(pred_test_4m, test4, y4):.4f}")
 
 months = df["month"][test]
 plt.figure(figsize=(9, 4))
@@ -96,6 +122,7 @@ plt.plot(months, y[test], color="#0b0b0b", marker="o", linewidth=2, label="Actua
 plt.plot(months, last_month, color="#eb6834", linestyle="--", linewidth=2, label="Naive (last month)")
 for name, color in [("tuik_only", "#2a78d6"), ("tuik_web", "#2ab06a")]:
     plt.plot(months, main_preds[name], color=color, marker="o", linewidth=2, label=f"LSTM [{name}]")
+plt.plot(months, pred_test_4m, color="#9b59b6", marker="o", linewidth=2, label="LSTM [tuik_only_4m]")
 plt.title("Test period: actual vs predicted monthly CPI change")
 plt.ylabel("Monthly CPI change (%)")
 plt.xticks(rotation=45)

@@ -5,6 +5,8 @@ Predicts next month's headline CPI change (TÜİK, monthly %) from the previous 
 - `tuik_only` — headline CPI and the 13 TÜİK expenditure groups only.
 - `tuik_web` — the same TÜİK features, plus the web-scraped categories with a usable 2-month history (`01`, `03`, `04`, `05`, `13`). `web_08`/`web_11` are dropped: they have no `_2m_before` column, so they can't form a 2-step sequence (main README: "drop those two... first"). The web data is mostly missing (real coverage only starts in 2025), so each web value is filled with 0 and paired with a mask column marking whether it was actually present (main README's option (b)).
 
+A third variant, `tuik_only_4m`, uses `data/dataset_4m.csv` instead: same TÜİK-only features, but a 4-step sequence built from the 1-4 previous months instead of just the previous 2 (step order earliest to latest: `_4m_before`, `_3m_before`, `_2m_before`, `_1m_before`, matching the main README's note on reading these files for an LSTM). It's trained the same way as the main `tuik_only` result (2022 excluded from training).
+
 Every design choice below is either stated directly in the main README or is its answer to something flagged in the "Limitations" section.
 
 ## Run
@@ -37,11 +39,12 @@ Each month is a sequence of 2 steps: step 1 is 2 months before, step 2 is 1 mont
 | Model | MAE (pp) |
 |---|---|
 | LSTM [tuik_only], main (2022 excluded from training) | 0.9913 |
+| LSTM [tuik_only_4m], 1-4 months before (2022 excluded from training) | 0.9180 |
 | LSTM [tuik_web], main (trained inclusive) | 1.1172 |
 | Naive (last month) | 1.2411 |
 | Mean of last 2 months | 1.1743 |
 | LSTM [tuik_only], 2022 included, for reference | 1.2009 |
 
-Both main variants beat both baselines. This run uses a single seed (no ensembling), so — as the main README notes about this dataset's noise — don't read the small gap between `tuik_only` and `tuik_web` as a real difference. The `tuik_web` result in particular should not be read as "the web data helps": those channels are constant (0, mask off) for the entire training and validation period (web data starts in 2025, which falls inside the test window here), so the model could not have learned anything from them during training.
+Both main variants beat both baselines. This run uses a single seed (no ensembling), so — as the main README notes about this dataset's noise — don't read the small gap between `tuik_only` and `tuik_web` as a real difference. The `tuik_web` result in particular should not be read as "the web data helps": those channels are constant (0, mask off) for the entire training and validation period (web data starts in 2025, which falls inside the test window here), so the model could not have learned anything from them during training. `tuik_only_4m` gets the best test MAE of all variants here, but again with a single seed this should be read as "a longer lookback didn't hurt," not as a confirmed improvement.
 
 ![Test predictions](test_predictions.png)
