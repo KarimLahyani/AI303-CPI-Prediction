@@ -8,10 +8,11 @@ From the repo root:
 
 ```bash
 pip install torch pandas numpy matplotlib
-python CNN/cnn.py
+python CNN/cnn.py      # previous 2 months, data/dataset.csv
+python CNN/cnn.py 4    # previous 4 months, data/dataset_4m.csv
 ```
 
-The script reports test MAE and a 95% confidence interval for each row below. It saves `CNN/test_predictions.png`, which plots the ensemble prediction.
+The script reports the validation MAE, then test MAE and a 95% confidence interval for each row below. It saves `CNN/test_predictions_2m.png` (or `_4m.png`), which plots the ensemble prediction.
 
 ## Model
 
@@ -27,6 +28,10 @@ Linear(112, 1) + squeeze:    [N]
 Each of the eight filters reads both months of one series at a time, and the same filters are applied to all 14 series. Because the input has only two time steps, the kernel has one temporal position. The convolution itself is equivalent to applying a shared `Linear(2, 8)` independently to every series; ReLU then acts on its outputs. Its weight sharing is across series.
 
 The final linear layer gives separate weights to each series' eight activations and sums their contributions. The model can learn nonlinear relationships between the two lags within a series, but its output is additive across series: it cannot directly learn nonlinear interactions between different series. It has **137 trainable parameters**: `8 * (2 + 1) = 24` in the convolution and `112 + 1 = 113` in the output layer.
+
+### 4-month window
+
+With `python CNN/cnn.py 4` the input becomes a 14 x 4 grid (`t-4` to `t-1`). The same 1 x 2 kernel now has three temporal positions, so it slides over time as well as across series. The convolution output is `[N, 8, 14, 3]` and the output layer becomes `Linear(336, 1)`, for 361 parameters in total.
 
 ## Training and evaluation
 
@@ -57,4 +62,15 @@ The approximate 95% intervals use the 2.5th and 97.5th percentiles of 10,000 boo
 
 As described in the [main README](../README.md#sources-and-method), the dataset uses retrospectively recalculated TÜİK history downloaded in 2026. These results are a retrospective evaluation on that dataset. The experiment does not verify that every historical input matches the data available at the original forecast date.
 
-![Test predictions](test_predictions.png)
+![Test predictions](test_predictions_2m.png)
+
+### 2-month vs 4-month window
+
+| Window | Validation MAE, 5 seeds | Test MAE, 5 seeds | Test MAE, ensemble | 95% CI, ensemble |
+|---|---:|---:|---:|---:|
+| 2 months | 1.70 ± 0.03 | 1.07 ± 0.07 | 1.03 | [0.61, 1.50] |
+| 4 months | 1.92 ± 0.10 | 1.02 ± 0.10 | 0.97 | [0.64, 1.31] |
+
+The window is chosen on validation, where 2 months is clearly better, so the 2-month model stays the main result. The 4-month model scores slightly lower on test, but the intervals overlap almost completely and the two splits disagree, so the longer window does not reliably help. It still misses the January jumps, since neither window tells the model which month it is predicting.
+
+![Test predictions, 4-month window](test_predictions_4m.png)
