@@ -9,10 +9,11 @@ From the repo root:
 ```bash
 pip install torch pandas numpy matplotlib
 python CNN/cnn.py      # previous 2 months, data/dataset.csv
+python CNN/cnn.py 3    # previous 3 months, data/dataset_3m.csv
 python CNN/cnn.py 4    # previous 4 months, data/dataset_4m.csv
 ```
 
-The script reports the validation MAE, then test MAE and a 95% confidence interval for each row below. It saves `CNN/test_predictions_2m.png` (or `_4m.png`), which plots the ensemble prediction.
+The script reports the validation MAE, then test MAE and a 95% confidence interval for each row below. It saves `CNN/test_predictions_2m.png` (or `_3m.png`, `_4m.png`), which plots the ensemble prediction.
 
 ## Model
 
@@ -29,9 +30,14 @@ Each of the eight filters reads both months of one series at a time, and the sam
 
 The final linear layer gives separate weights to each series' eight activations and sums their contributions. The model can learn nonlinear relationships between the two lags within a series, but its output is additive across series: it cannot directly learn nonlinear interactions between different series. It has **137 trainable parameters**: `8 * (2 + 1) = 24` in the convolution and `112 + 1 = 113` in the output layer.
 
-### 4-month window
+### 3- and 4-month windows
 
-With `python CNN/cnn.py 4` the input becomes a 14 x 4 grid (`t-4` to `t-1`). The same 1 x 2 kernel now has three temporal positions, so it slides over time as well as across series. The convolution output is `[N, 8, 14, 3]` and the output layer becomes `Linear(336, 1)`, for 361 parameters in total.
+With `python CNN/cnn.py 3` or `4` the input becomes a 14 x 3 or 14 x 4 grid (`t-3` or `t-4` to `t-1`). The same 1 x 2 kernel now has two or three temporal positions, so it slides over time as well as across series.
+
+| Window | Conv output | Output layer | Parameters |
+|---|---|---|---:|
+| 3 months | `[N, 8, 14, 2]` | `Linear(224, 1)` | 249 |
+| 4 months | `[N, 8, 14, 3]` | `Linear(336, 1)` | 361 |
 
 ## Training and evaluation
 
@@ -42,6 +48,8 @@ Each series-lag input is standardized using its training-set mean and standard d
 | Training | 2005-04 to 2022-12 | 213 |
 | Validation | 2023-01 to 2024-12 | 24 |
 | Test | 2025-01 to 2026-10 | 22 |
+
+The 3- and 4-month datasets start one and two months later, so they have 212 and 211 training months.
 
 Training uses full-batch MSE loss and Adam (`lr=0.001`). For each seed (`0` through `4`), the script runs all **300 epochs** and retains the test predictions from the epoch with the lowest validation MSE. This is best-validation-epoch selection; there is no patience-based early exit. Only predictions are retained, and no fitted model or preprocessing checkpoint is saved. Test targets are used only for evaluation and plotting.
 
@@ -64,13 +72,16 @@ As described in the [main README](../README.md#sources-and-method), the dataset 
 
 ![Test predictions](test_predictions_2m.png)
 
-### 2-month vs 4-month window
+### 2, 3 and 4-month windows
 
 | Window | Validation MAE, 5 seeds | Test MAE, 5 seeds | Test MAE, ensemble | 95% CI, ensemble |
 |---|---:|---:|---:|---:|
 | 2 months | 1.70 ± 0.03 | 1.07 ± 0.07 | 1.03 | [0.61, 1.50] |
+| 3 months | 1.89 ± 0.12 | 1.13 ± 0.08 | 1.07 | [0.68, 1.49] |
 | 4 months | 1.92 ± 0.10 | 1.02 ± 0.10 | 0.97 | [0.64, 1.31] |
 
-The window is chosen on validation, where 2 months is clearly better, so the 2-month model stays the main result. The 4-month model scores slightly lower on test, but the intervals overlap almost completely and the two splits disagree, so the longer window does not reliably help. It still misses the January jumps, since neither window tells the model which month it is predicting.
+The window is chosen on validation, where 2 months is clearly better, so the 2-month model stays the main result. The 3-month model is worse on validation and slightly worse on test. The 4-month model scores slightly lower on test, but the intervals overlap almost completely and the two splits disagree, so a longer window does not reliably help. Both longer windows still miss the January jumps, since no window tells the model which month it is predicting.
+
+![Test predictions, 3-month window](test_predictions_3m.png)
 
 ![Test predictions, 4-month window](test_predictions_4m.png)
