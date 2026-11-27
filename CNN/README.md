@@ -1,3 +1,9 @@
+<img
+  src="https://github.com/batukoray/assets_of_mine/blob/main/ozu_logo.png?raw=true"
+  alt="Main Banner"
+  height="100"
+/>
+
 # CNN
 
 Predicts next month's headline CPI change (TÜİK, monthly %) from the previous two months of TÜİK data: headline CPI and the 13 expenditure groups, all taken from `data/dataset.csv`. The web columns are not used because they are mostly empty.
