@@ -15,7 +15,6 @@ web_series = ["01", "03", "04", "05", "13"]  # 08, 11 dropped: no 2m_before colu
 y = df["target_tuik_cpi_change"].to_numpy()
 year = df["month"].str[:4].astype(int).to_numpy()
 train = year <= 2022
-train_no_2022 = train & (year != 2022)
 val = (year >= 2023) & (year <= 2024)
 test = year >= 2025
 
@@ -85,11 +84,8 @@ def run(name, include_web, train_mask, verbose=True):
 
 
 main_preds = {}
-main_preds["tuik_only"] = run("tuik_only", False, train_no_2022)  # main result: 2022's extreme values are in TÜİK, not web
-main_preds["tuik_web"] = run("tuik_web", True, train)  # web has no 2022 data at all, so always trained inclusive
-
-# print("\ntuik_only, 2022 included in training, for reference:")
-run("tuik_only", False, train, verbose=False)
+main_preds["tuik_only"] = run("tuik_only", False, train)
+main_preds["tuik_web"] = run("tuik_web", True, train)
 
 # --- extra: predict from 1, 2, 3 and 4 months before (data/dataset_4m.csv), TÜİK only ---
 df4 = pd.read_csv("data/dataset_4m.csv")
@@ -99,22 +95,22 @@ assert not df4[[c for cols in steps_4m for c in cols]].isna().any().any(), "miss
 y4 = df4["target_tuik_cpi_change"].to_numpy()
 y4_t = torch.tensor(y4, dtype=torch.float32)
 year4 = df4["month"].str[:4].astype(int).to_numpy()
-train4_no_2022 = (year4 <= 2022) & (year4 != 2022)
+train4 = year4 <= 2022
 val4 = (year4 >= 2023) & (year4 <= 2024)
 test4 = year4 >= 2025
 assert (df4["month"][test4].to_numpy() == df["month"][test].to_numpy()).all(), "test months don't line up between dataset.csv and dataset_4m.csv"
 
 X4 = np.stack([df4[cols].to_numpy() for cols in steps_4m], axis=1)  # (rows, 4 steps, 14 channels)
-mean4, std4 = X4[train4_no_2022].mean(axis=0), X4[train4_no_2022].std(axis=0)
+mean4, std4 = X4[train4].mean(axis=0), X4[train4].std(axis=0)
 std4[std4 == 0] = 1.0
 X4_t = torch.tensor((X4 - mean4) / std4, dtype=torch.float32)
 
-model_4m = train_model(X4_t, train4_no_2022, y_t=y4_t)
+model_4m = train_model(X4_t, train4, y_t=y4_t)
 with torch.no_grad():
     pred_val_4m = model_4m(X4_t[val4]).numpy()
     pred_test_4m = model_4m(X4_t[test4]).numpy()
-# print(f"\nLSTM [tuik_only_4m] "
-#       f"val MAE: {mae(pred_val_4m, val4, y4):.4f}, test MAE: {mae(pred_test_4m, test4, y4):.4f}")
+print(f"LSTM [tuik_only_4m] "
+      f"val MAE: {mae(pred_val_4m, val4, y4):.4f}, test MAE: {mae(pred_test_4m, test4, y4):.4f}")
 
 months = df["month"][test]
 plt.figure(figsize=(9, 4))
