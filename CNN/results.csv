@@ -1,0 +1,6 @@
+model,window_months,test_mae,test_mse,test_mape
+CNN (5-seed ensemble),2,1.0289,2.363,37.527
+CNN (5-seed ensemble),3,1.0675,2.2268,45.2491
+CNN (5-seed ensemble),4,0.9675,1.7373,48.7942
+Naive (last month),1,1.2411,2.9275,53.4341
+Mean of last 2 months,2,1.1743,2.364,59.5468

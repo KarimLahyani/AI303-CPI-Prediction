@@ -14,12 +14,10 @@ From the repo root:
 
 ```bash
 pip install torch pandas numpy matplotlib
-python CNN/cnn.py      # previous 2 months, data/dataset.csv
-python CNN/cnn.py 3    # previous 3 months, data/dataset_3m.csv
-python CNN/cnn.py 4    # previous 4 months, data/dataset_4m.csv
+python CNN/cnn.py
 ```
 
-The script reports the validation MAE, then test MAE and a 95% confidence interval for each row below. It saves `CNN/test_predictions_2m.png` (or `_3m.png`, `_4m.png`), which plots the ensemble prediction.
+The script runs the 2-, 3- and 4-month windows in turn (`data/dataset.csv`, `data/dataset_3m.csv`, `data/dataset_4m.csv`). For each window it reports the validation MAE, then the test MAE, MSE and MAPE and a 95% confidence interval for the MAE, and saves `CNN/test_predictions_2m.png` (`_3m.png`, `_4m.png`), which plots the ensemble prediction. At the end it writes the test MAE, MSE and MAPE of the three ensembles and the two baselines to `CNN/results.csv` and `CNN/results.md`.
 
 ## Model
 
@@ -38,7 +36,7 @@ The final linear layer gives separate weights to each series' eight activations 
 
 ### 3- and 4-month windows
 
-With `python CNN/cnn.py 3` or `4` the input becomes a 14 x 3 or 14 x 4 grid (`t-3` or `t-4` to `t-1`). The same 1 x 2 kernel now has two or three temporal positions, so it slides over time as well as across series.
+With the 3- and 4-month windows the input becomes a 14 x 3 or 14 x 4 grid (`t-3` or `t-4` to `t-1`). The same 1 x 2 kernel now has two or three temporal positions, so it slides over time as well as across series.
 
 | Window | Conv output | Output layer | Parameters |
 |---|---|---|---:|
@@ -87,6 +85,18 @@ As described in the [main README](../README.md#sources-and-method), the dataset 
 | 4 months | 1.92 ± 0.10 | 1.02 ± 0.10 | 0.97 | [0.64, 1.31] |
 
 The window is chosen on validation, where 2 months is clearly better, so the 2-month model stays the main result. The 3-month model is worse on validation and slightly worse on test. The 4-month model scores slightly lower on test, but the intervals overlap almost completely and the two splits disagree, so a longer window does not reliably help. Both longer windows still miss the January jumps, since no window tells the model which month it is predicting.
+
+### MAE, MSE and MAPE
+
+| Model | Window | Test MAE (pp) | Test MSE (pp²) | Test MAPE (%) |
+|---|---:|---:|---:|---:|
+| CNN ensemble | 2 | 1.03 | 2.36 | 37.5 |
+| CNN ensemble | 3 | 1.07 | 2.23 | 45.2 |
+| CNN ensemble | 4 | 0.97 | 1.74 | 48.8 |
+| Naive (last month) | 1 | 1.24 | 2.93 | 53.4 |
+| Mean of last 2 months | 2 | 1.17 | 2.36 | 59.5 |
+
+The 2-month CNN beats both baselines on MAE and MAPE and ties the mean of the last 2 months on MSE. The metrics disagree on the window. MSE squares the errors, so it rewards the 4-month model's smaller misses in the two Januaries. MAPE divides each error by the actual change, so those high-inflation months count for less and it prefers 2 months. Every test month has a positive CPI change (the lowest is 0.87%), so MAPE is well defined here; it would not be on the full series, which has negative months.
 
 ![Test predictions, 3-month window](test_predictions_3m.png)
 
