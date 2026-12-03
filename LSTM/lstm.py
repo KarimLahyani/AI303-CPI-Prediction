@@ -62,10 +62,6 @@ def train_model(X_t, train_mask, y_t=y_t, epochs=300):
     return model
 
 
-def mae(pred, mask, y=y):
-    return np.abs(pred - y[mask]).mean()
-
-
 last_month = df.loc[test, "tuik_cpi_change_1m_before"].to_numpy()
 mean_2_months = df.loc[test, ["tuik_cpi_change_1m_before", "tuik_cpi_change_2m_before"]].mean(axis=1).to_numpy()
 
@@ -73,14 +69,13 @@ def run(name, include_web, train_mask):
     X_t = build_inputs(include_web, train_mask)
     model = train_model(X_t, train_mask)
     with torch.no_grad():
-        pred_val = model(X_t[val]).numpy()
         pred_test = model(X_t[test]).numpy()
-    return mae(pred_val, val), pred_test
+    return pred_test
 
 
-results = {}  # name -> (window in months, val MAE, test predictions)
+results = {}  # name -> (window in months, test predictions)
 for name, include_web in [("tuik_only", False), ("tuik_web", True)]:
-    results[name] = (2, *run(name, include_web, train))
+    results[name] = (2, run(name, include_web, train))
 
 
 # extra: predict from the 3 or 4 previous months
@@ -103,35 +98,32 @@ def run_lookback(n):
 
     model = train_model(X_t, trainn, y_t=torch.tensor(yn, dtype=torch.float32))
     with torch.no_grad():
-        pred_val = model(X_t[valn]).numpy()
         pred_test = model(X_t[testn]).numpy()
-    return mae(pred_val, valn, yn), pred_test
+    return pred_test
 
 
 for n in (3, 4):
-    results[f"tuik_only_{n}m"] = (n, *run_lookback(n))
+    results[f"tuik_only_{n}m"] = (n, run_lookback(n))
 
-# results table: validation MAE, test MAE and test MSE
+# results table: test MAE and test MSE
 y_test = y[test]
-rows = [(f"LSTM [{name}]", window, val_mae, pred) for name, (window, val_mae, pred) in results.items()]
-rows += [("Naive (last month)", 1, np.nan, last_month), ("Mean of last 2 months", 2, np.nan, mean_2_months)]
+rows = [(f"LSTM [{name}]", window, pred) for name, (window, pred) in results.items()]
+rows += [("Naive (last month)", 1, last_month), ("Mean of last 2 months", 2, mean_2_months)]
 table = []
-for model_name, window, val_mae, pred in rows:
+for model_name, window, pred in rows:
     table.append({
         "model": model_name,
         "window_months": window,
-        "val_mae": round(val_mae, 4),
         "test_mae": round(np.abs(pred - y_test).mean(), 4),
         "test_mse": round(np.square(pred - y_test).mean(), 4),
     })
 table = pd.DataFrame(table)
 table.to_csv("LSTM/results.csv", index=False)
 
-md = ["| Model | Window (months) | Val MAE (pp) | Test MAE (pp) | Test MSE (pp²) |",
-      "|---|---:|---:|---:|---:|"]
+md = ["| Model | Window (months) | Test MAE (pp) | Test MSE (pp²) |",
+      "|---|---:|---:|---:|"]
 for r in table.itertuples():
-    val_str = "—" if np.isnan(r.val_mae) else f"{r.val_mae:.4f}"
-    md.append(f"| {r.model} | {r.window_months} | {val_str} | {r.test_mae:.4f} | {r.test_mse:.4f} |")
+    md.append(f"| {r.model} | {r.window_months} | {r.test_mae:.4f} | {r.test_mse:.4f} |")
 with open("LSTM/results.md", "w", encoding="utf-8") as f:
     f.write("# LSTM results (test 2025-01 to 2026-10, 22 months)\n\n" + "\n".join(md) + "\n")
 
@@ -146,7 +138,7 @@ for window, models in plots.items():
     plt.figure(figsize=(9, 4))
     plt.plot(months, y_test, color="#000000", marker="o", linewidth=2, label="Actual")
     for name, color in models:
-        plt.plot(months, results[name][2], color=color, marker="o", linewidth=2, label=f"LSTM [{name}]")
+        plt.plot(months, results[name][1], color=color, marker="o", linewidth=2, label=f"LSTM [{name}]")
     plt.plot(months, last_month, color="#00a6b4", linestyle="--", linewidth=2, label="Naive (last month)")
     plt.title(f"Test period: actual vs predicted monthly CPI change ({window}-month window)")
     plt.ylabel("Monthly CPI change (%)")
