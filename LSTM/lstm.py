@@ -68,61 +68,95 @@ def mae(pred, mask, y=y):
 
 last_month = df.loc[test, "tuik_cpi_change_1m_before"].to_numpy()
 mean_2_months = df.loc[test, ["tuik_cpi_change_1m_before", "tuik_cpi_change_2m_before"]].mean(axis=1).to_numpy()
-print(f"Test months (2025-2026): {test.sum()}")
-print(f"Naive (last month) MAE: {np.abs(last_month - y[test]).mean():.4f}")
-print(f"Mean of last 2 months MAE: {np.abs(mean_2_months - y[test]).mean():.4f}")
 
-def run(name, include_web, train_mask, verbose=True):
+def run(name, include_web, train_mask):
     X_t = build_inputs(include_web, train_mask)
     model = train_model(X_t, train_mask)
     with torch.no_grad():
         pred_val = model(X_t[val]).numpy()
         pred_test = model(X_t[test]).numpy()
-    if verbose:
-        print(f"LSTM [{name}] val MAE: {mae(pred_val, val):.4f}, test MAE: {mae(pred_test, test):.4f}")
-    return pred_test
+    return mae(pred_val, val), pred_test
 
 
-main_preds = {}
-main_preds["tuik_only"] = run("tuik_only", False, train)
-main_preds["tuik_web"] = run("tuik_web", True, train)
+results = {}  # name -> (window in months, val MAE, test predictions)
+for name, include_web in [("tuik_only", False), ("tuik_web", True)]:
+    results[name] = (2, *run(name, include_web, train))
 
-# --- extra: predict from 1, 2, 3 and 4 months before (data/dataset_4m.csv), TÜİK only ---
-df4 = pd.read_csv("data/dataset_4m.csv")
-steps_4m = [[f"tuik_{s}_change_{k}m_before" for s in series] for k in range(4, 0, -1)]  # earliest (4m) step first
-assert not df4[[c for cols in steps_4m for c in cols]].isna().any().any(), "missing TÜİK values (4m)"
 
-y4 = df4["target_tuik_cpi_change"].to_numpy()
-y4_t = torch.tensor(y4, dtype=torch.float32)
-year4 = df4["month"].str[:4].astype(int).to_numpy()
-train4 = year4 <= 2022
-val4 = (year4 >= 2023) & (year4 <= 2024)
-test4 = year4 >= 2025
-assert (df4["month"][test4].to_numpy() == df["month"][test].to_numpy()).all(), "test months don't line up between dataset.csv and dataset_4m.csv"
+# extra: predict from the 3 or 4 previous months
+def run_lookback(n):
+    dfn = pd.read_csv(f"data/dataset_{n}m.csv")
+    steps = [[f"tuik_{s}_change_{k}m_before" for s in series] for k in range(n, 0, -1)]  # earliest step first
+    assert not dfn[[c for cols in steps for c in cols]].isna().any().any(), f"missing TÜİK values ({n}m)"
 
-X4 = np.stack([df4[cols].to_numpy() for cols in steps_4m], axis=1)  # (rows, 4 steps, 14 channels)
-mean4, std4 = X4[train4].mean(axis=0), X4[train4].std(axis=0)
-std4[std4 == 0] = 1.0
-X4_t = torch.tensor((X4 - mean4) / std4, dtype=torch.float32)
+    yn = dfn["target_tuik_cpi_change"].to_numpy()
+    yearn = dfn["month"].str[:4].astype(int).to_numpy()
+    trainn = yearn <= 2022
+    valn = (yearn >= 2023) & (yearn <= 2024)
+    testn = yearn >= 2025
+    assert (dfn["month"][testn].to_numpy() == df["month"][test].to_numpy()).all(), f"test months don't line up between dataset.csv and dataset_{n}m.csv"
 
-model_4m = train_model(X4_t, train4, y_t=y4_t)
-with torch.no_grad():
-    pred_val_4m = model_4m(X4_t[val4]).numpy()
-    pred_test_4m = model_4m(X4_t[test4]).numpy()
-print(f"LSTM [tuik_only_4m] "
-      f"val MAE: {mae(pred_val_4m, val4, y4):.4f}, test MAE: {mae(pred_test_4m, test4, y4):.4f}")
+    X = np.stack([dfn[cols].to_numpy() for cols in steps], axis=1)  # (rows, n steps, 14 channels)
+    mean, std = X[trainn].mean(axis=0), X[trainn].std(axis=0)
+    std[std == 0] = 1.0
+    X_t = torch.tensor((X - mean) / std, dtype=torch.float32)
+
+    model = train_model(X_t, trainn, y_t=torch.tensor(yn, dtype=torch.float32))
+    with torch.no_grad():
+        pred_val = model(X_t[valn]).numpy()
+        pred_test = model(X_t[testn]).numpy()
+    return mae(pred_val, valn, yn), pred_test
+
+
+for n in (3, 4):
+    results[f"tuik_only_{n}m"] = (n, *run_lookback(n))
+
+# results table: validation MAE, test MAE and test MSE
+y_test = y[test]
+rows = [(f"LSTM [{name}]", window, val_mae, pred) for name, (window, val_mae, pred) in results.items()]
+rows += [("Naive (last month)", 1, np.nan, last_month), ("Mean of last 2 months", 2, np.nan, mean_2_months)]
+table = []
+for model_name, window, val_mae, pred in rows:
+    table.append({
+        "model": model_name,
+        "window_months": window,
+        "val_mae": round(val_mae, 4),
+        "test_mae": round(np.abs(pred - y_test).mean(), 4),
+        "test_mse": round(np.square(pred - y_test).mean(), 4),
+    })
+table = pd.DataFrame(table)
+table.to_csv("LSTM/results.csv", index=False)
+
+md = ["| Model | Window (months) | Val MAE (pp) | Test MAE (pp) | Test MSE (pp²) |",
+      "|---|---:|---:|---:|---:|"]
+for r in table.itertuples():
+    val_str = "—" if np.isnan(r.val_mae) else f"{r.val_mae:.4f}"
+    md.append(f"| {r.model} | {r.window_months} | {val_str} | {r.test_mae:.4f} | {r.test_mse:.4f} |")
+with open("LSTM/results.md", "w", encoding="utf-8") as f:
+    f.write("# LSTM results (test 2025-01 to 2026-10, 22 months)\n\n" + "\n".join(md) + "\n")
+
 
 months = df["month"][test]
-plt.figure(figsize=(9, 4))
-plt.plot(months, y[test], color="#0b0b0b", marker="o", linewidth=2, label="Actual")
-plt.plot(months, last_month, color="#eb6834", linestyle="--", linewidth=2, label="Naive (last month)")
-for name, color in [("tuik_only", "#2a78d6"), ("tuik_web", "#2ab06a")]:
-    plt.plot(months, main_preds[name], color=color, marker="o", linewidth=2, label=f"LSTM [{name}]")
-plt.plot(months, pred_test_4m, color="#9b59b6", marker="o", linewidth=2, label="LSTM [tuik_only_4m]")
-plt.title("Test period: actual vs predicted monthly CPI change")
-plt.ylabel("Monthly CPI change (%)")
-plt.xticks(rotation=45)
-plt.grid(alpha=0.3)
-plt.legend()
-plt.tight_layout()
-plt.savefig("LSTM/test_predictions.png", dpi=150)
+plots = {
+    2: [("tuik_only", "#e6194b"), ("tuik_web", "#9b30d9")],
+    3: [("tuik_only_3m", "#e6194b")],
+    4: [("tuik_only_4m", "#e6194b")],
+}
+for window, models in plots.items():
+    plt.figure(figsize=(9, 4))
+    plt.plot(months, y_test, color="#000000", marker="o", linewidth=2, label="Actual")
+    for name, color in models:
+        plt.plot(months, results[name][2], color=color, marker="o", linewidth=2, label=f"LSTM [{name}]")
+    plt.plot(months, last_month, color="#00a6b4", linestyle="--", linewidth=2, label="Naive (last month)")
+    plt.title(f"Test period: actual vs predicted monthly CPI change ({window}-month window)")
+    plt.ylabel("Monthly CPI change (%)")
+    plt.xticks(rotation=45)
+    plt.grid(alpha=0.3)
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(f"LSTM/test_predictions_{window}m.png", dpi=150)
+
+#  short summary in the terminal
+print("Test MAE (2025-01 to 2026-10, 22 months):")
+for r in table.itertuples():
+    print(f"  {r.model:<22} {r.test_mae:.4f}")
