@@ -69,7 +69,7 @@ def base_forecast(prices, months, train, y_train, calendar):
     return base
 
 
-def fit_ensemble(x, base, train, forecast, y_train, checkpoints):
+def fit_ensemble(x, base, train, forecast, y_train, checkpoints, official_width=None):
     x_train, x_forecast = x[train], x[forecast]
     b_train = torch.tensor(base[train], dtype=torch.float32)
     b_forecast = torch.tensor(base[forecast], dtype=torch.float32)
@@ -78,7 +78,17 @@ def fit_ensemble(x, base, train, forecast, y_train, checkpoints):
     loss_fn = nn.SmoothL1Loss(beta=0.5)
     for seed in range(5):
         torch.manual_seed(seed)
-        model = nn.Sequential(nn.Linear(x.shape[1], 12), nn.Tanh(), nn.Linear(12, 1))
+        width = x.shape[1] if official_width is None else official_width
+        model = nn.Sequential(nn.Linear(width, 12), nn.Tanh(), nn.Linear(12, 1))
+        if width < x.shape[1]:
+            # Pair the official-feature initialization with the no-web model.
+            # Unobserved web features must not acquire arbitrary test-time effects.
+            first = nn.Linear(x.shape[1], 12)
+            with torch.no_grad():
+                first.weight.zero_()
+                first.weight[:, :width].copy_(model[0].weight)
+                first.bias.copy_(model[0].bias)
+            model[0] = first
         nn.init.zeros_(model[-1].weight)
         nn.init.zeros_(model[-1].bias)
         optimizer = torch.optim.AdamW(model.parameters(), lr=0.005, weight_decay=0.01)

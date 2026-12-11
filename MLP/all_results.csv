@@ -1,0 +1,25 @@
+model,window_months,test_mae,test_mse,test_mape,protocol,include_web,calendar,epochs,seeds,test_start,test_end,n_test,train_end,train_n_min,train_n_max,train_web_rows_min,train_web_rows_max,train_web_cells_min,train_web_cells_max
+MLP [tuik_only],2,1.0099,1.9186,40.9979,fixed_split,False,False,20,5,2025-01,2026-10,22,2022-12,213,213,0,0,0,0
+MLP [tuik_web],2,1.0099,1.9186,40.9979,fixed_split,True,False,20,5,2025-01,2026-10,22,2022-12,213,213,0,0,0,0
+MLP [tuik_only],3,1.0321,1.9218,42.5837,fixed_split,False,False,20,5,2025-01,2026-10,22,2022-12,212,212,0,0,0,0
+MLP [tuik_web],3,1.0321,1.9218,42.5837,fixed_split,True,False,20,5,2025-01,2026-10,22,2022-12,212,212,0,0,0,0
+MLP [tuik_only],4,1.0038,1.9332,40.0361,fixed_split,False,False,20,5,2025-01,2026-10,22,2022-12,211,211,0,0,0,0
+MLP [tuik_web],4,1.0038,1.9332,40.0361,fixed_split,True,False,20,5,2025-01,2026-10,22,2022-12,211,211,0,0,0,0
+MLP [tuik_only_calendar],2,0.9054,1.5088,37.8760,fixed_split,False,True,50,5,2025-01,2026-10,22,2022-12,213,213,0,0,0,0
+MLP [tuik_web_calendar],2,0.9054,1.5088,37.8760,fixed_split,True,True,50,5,2025-01,2026-10,22,2022-12,213,213,0,0,0,0
+MLP [tuik_only_calendar],3,0.9001,1.5283,37.2958,fixed_split,False,True,50,5,2025-01,2026-10,22,2022-12,212,212,0,0,0,0
+MLP [tuik_web_calendar],3,0.9001,1.5283,37.2958,fixed_split,True,True,50,5,2025-01,2026-10,22,2022-12,212,212,0,0,0,0
+MLP [tuik_only_calendar],4,0.8777,1.4177,36.3592,fixed_split,False,True,50,5,2025-01,2026-10,22,2022-12,211,211,0,0,0,0
+MLP [tuik_web_calendar],4,0.8777,1.4177,36.3592,fixed_split,True,True,50,5,2025-01,2026-10,22,2022-12,211,211,0,0,0,0
+MLP [tuik_only],2,0.5504,0.3880,35.1588,walk_forward,False,False,20,5,2026-05,2026-10,6,month_before_target,253,258,14,19,28,55
+MLP [tuik_web],2,0.7805,0.9545,43.1415,walk_forward,True,False,20,5,2026-05,2026-10,6,month_before_target,253,258,14,19,28,55
+MLP [tuik_only],3,0.5646,0.4283,35.7506,walk_forward,False,False,20,5,2026-05,2026-10,6,month_before_target,252,257,14,19,40,81
+MLP [tuik_web],3,0.9093,1.0410,48.9650,walk_forward,True,False,20,5,2026-05,2026-10,6,month_before_target,252,257,14,19,40,81
+MLP [tuik_only],4,0.5705,0.3893,35.7053,walk_forward,False,False,20,5,2026-05,2026-10,6,month_before_target,251,256,14,19,51,105
+MLP [tuik_web],4,0.9032,1.0627,49.0560,walk_forward,True,False,20,5,2026-05,2026-10,6,month_before_target,251,256,14,19,51,105
+MLP [tuik_only_calendar],2,0.5125,0.3882,29.1697,walk_forward,False,True,50,5,2026-05,2026-10,6,month_before_target,253,258,14,19,28,55
+MLP [tuik_web_calendar],2,1.1006,1.9558,60.8936,walk_forward,True,True,50,5,2026-05,2026-10,6,month_before_target,253,258,14,19,28,55
+MLP [tuik_only_calendar],3,0.4835,0.3647,29.0428,walk_forward,False,True,50,5,2026-05,2026-10,6,month_before_target,252,257,14,19,40,81
+MLP [tuik_web_calendar],3,0.9395,1.5441,50.5921,walk_forward,True,True,50,5,2026-05,2026-10,6,month_before_target,252,257,14,19,40,81
+MLP [tuik_only_calendar],4,0.4325,0.2986,25.7419,walk_forward,False,True,50,5,2026-05,2026-10,6,month_before_target,251,256,14,19,51,105
+MLP [tuik_web_calendar],4,0.9816,1.7671,53.8075,walk_forward,True,True,50,5,2026-05,2026-10,6,month_before_target,251,256,14,19,51,105

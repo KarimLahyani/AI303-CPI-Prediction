@@ -1,0 +1,13 @@
+model,window_months,test_mae,test_mse,test_mape
+MLP [tuik_only],2,1.0099,1.9186,40.9979
+MLP [tuik_web],2,1.0099,1.9186,40.9979
+MLP [tuik_only],3,1.0321,1.9218,42.5837
+MLP [tuik_web],3,1.0321,1.9218,42.5837
+MLP [tuik_only],4,1.0038,1.9332,40.0361
+MLP [tuik_web],4,1.0038,1.9332,40.0361
+MLP [tuik_only_calendar],2,0.9054,1.5088,37.8760
+MLP [tuik_web_calendar],2,0.9054,1.5088,37.8760
+MLP [tuik_only_calendar],3,0.9001,1.5283,37.2958
+MLP [tuik_web_calendar],3,0.9001,1.5283,37.2958
+MLP [tuik_only_calendar],4,0.8777,1.4177,36.3592
+MLP [tuik_web_calendar],4,0.8777,1.4177,36.3592
